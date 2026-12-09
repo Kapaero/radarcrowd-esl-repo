@@ -1,0 +1,120 @@
+\documentclass[lettersize,journal]{IEEEtran}
+\usepackage{amsmath,graphicx,booktabs,cite,url}
+\usepackage[T1]{fontenc}
+\hyphenation{pass-a-bil-i-ty}
+
+\begin{document}
+
+\title{Event-Triggered Passability Reporting for Corridor Radar Nodes in Crowded Emergency Departments}
+
+\author{Gleb~O.~Bondarenko%
+\thanks{G.~O.~Bondarenko is with ITMO University, Saint Petersburg, Russia (e-mail: [e-mail]).}}
+
+\markboth{IEEE Embedded Systems Letters, DRAFT}{Bondarenko: Event-Triggered Passability Reporting}
+\maketitle
+
+\begin{abstract}
+Overcrowded emergency departments (EDs) place patients on stretchers in corridors, and a corridor that becomes blocked forces staff to reroute. A low-power radar node at the end of each corridor can detect such blockages, but a node that streams a report every second floods the network and drains the node. We study an event-triggered scheme in which a node transmits only changes of corridor passability, plus a slow heartbeat, and keeps an occupancy grid whose cell size is set by the node memory budget. In a Unity-based ED simulation calibrated to published survey data, the scheme reports 96.9\% of 32 injected closures with a 90th-percentile delay of 13.2~s at 12.4 messages per radar-hour, against 3600 for once-per-second reporting; periodic reporting at a comparable message rate (300~s) gives a delay of 298~s. An analytic budget shows that a 1~m grid needs 200~B of state and about 4.7~kops/s. The scheme is fragile to message loss without retransmission (delay 611~s at 30\% loss, heartbeat 300~s), and a 2~m grid breaks detection. The routing benefit, 26.4~s shorter stretcher trips, appears only in narrow (2.44~m) lined corridors. The results come from simulation and an analytic budget; no hardware was built.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Event-triggered communication, radar sensor nodes, occupancy grid, emergency department, resource-constrained embedded systems.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\IEEEPARstart{C}{orridor} care, the placement of patients in corridors because ED treatment spaces are full, is reported by most English Type~1 EDs \cite{rcem2025}. Stretchers, trolleys, companions and equipment then narrow corridors, and a stretcher cannot pass where a walking person can. Routing software for staff and stretchers needs a current picture of which corridors are passable.
+
+A short-range radar node mounted at a corridor end is a candidate sensor: it works without cameras, which matters in a care setting, and it measures range and Doppler directly. Two embedded-systems questions follow. How often must a node report so that a closure is noticed in time, and how much memory and computation does the node need to maintain an occupancy grid \cite{elfes1989} fine enough to resolve a closure? Periodic reporting is simple but its message rate is fixed by the delay requirement. Event-triggered communication sends a message only when a monitored quantity changes by a threshold, and is well known to trade a small loss in timeliness for a large saving in messages \cite{astrom2002,miskowicz2006,heemels2012}.
+
+This letter makes three contributions: (i) an event-triggered passability protocol for corridor radar nodes, with a heartbeat that bounds silence; (ii) an analytic memory and computation budget of the occupancy grid as a function of cell size; (iii) a simulation study of the delay--traffic trade-off, of robustness to message loss, and of the routing benefit, including the cases where the scheme fails.
+
+\section{System Model}
+\subsection{Node and sensing}
+Each node has a field of view of $120^\circ$, a maximum range of 10~m, and a frame period of 0.1~s. A moving person is detected with a base probability of 0.9 above a minimum radial speed of 0.2~m/s. Standing or lying objects are seen through a static channel: space is divided into cells of side $c$, a cell is declared occupied if it is hit in at least 8 of the last 10 frames, and an obstacle needs at least 4 adjacent occupied cells held for at least 10~s. The cell size $c$ is the main design variable of the node.
+
+\subsection{Passability}
+A corridor segment is \emph{closed} when the confirmed obstacles (the persistence rule above) leave a free width below 0.6~m, too narrow to pass; otherwise it is \emph{open}. A router that plans stretcher routes uses this state, with hysteresis (0.15) to avoid flapping and a detour limit of 2.5 times the shortest path.
+
+\subsection{Reporting schemes}
+\emph{Periodic}: the node sends its full state every $T_r$ seconds ($T_r\in\{1,10,30,60,120,300\}$). \emph{Event-triggered}: the node sends a message only when the passability state of its corridor changes, and sends a heartbeat every $T_h$ seconds when nothing has changed ($T_h\in\{30,60,300\}$ s). Density reports are disabled in this letter. An optional repeat count $r$ resends each event message.
+
+\section{Node Resource Budget}
+For a corridor covering $n(c)$ cells, the occupancy state is 5~B per cell, which includes the hit window of 10 frames; we count state bytes, working RAM with scratch buffers, and the operations per second needed to update all cells every frame. Table~\ref{tab:budget} gives the values from the simulated corridor set.
+
+\begin{table}[t]
+\centering
+\caption{Occupancy-grid budget per node vs.\ cell size}
+\label{tab:budget}
+\begin{tabular}{rrrrr}
+\toprule
+Cell (m) & Cells (max) & State (B) & RAM (B) & Ops/s \\
+\midrule
+0.25 & 666 & 3330 & 4778 & 77\,922 \\
+0.5  & 171 & 855  & 1251 & 20\,007 \\
+1.0  & 40  & 200  & 317  & 4\,680 \\
+2.0  & 10  & 50   & 104  & 1\,170 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+A 0.5~m grid fits in about 1.3~kB of RAM and 20~kops/s, which a small microcontroller handles. The budget is analytic; it was not measured on hardware, and it excludes the radar front end and signal processing.
+
+\section{Simulation Study}
+\subsection{Setup}
+We use a Unity-based ED model with an agent population (patients, companions, staff, porters) calibrated to the National Hospital Ambulatory Medical Care Survey \cite{nhamcs}, corridor care figures \cite{rcem2025}, and pedestrian fundamental diagrams \cite{weidmann1993,zhang2011}. Each run lasts 600~min with a 120~min warm-up. Two layouts are used: an as-built layout with random closures (WUS) in which 32 closures of 10--30~min are injected, and a layout with corridors of 2.44~m clear width lined with stretchers (NUK), set from the life-safety code width for health care \cite{nfpa101}. Ten seeds per condition were run; routing results are paired by seed and given with 95\% confidence intervals.
+
+\subsection{Delay versus traffic}
+Fig.~\ref{fig:trade} shows the 90th-percentile detection delay against the message rate in WUS. Periodic reporting at 1~s gives 3600 messages per radar-hour and a delay of 13.2~s, which is set by the 10~s persistence rule and the frame period, not by reporting. Lowering the rate raises the delay in proportion to $T_r$: 19.5, 36.6, 69.4, 119.3 and 298.1~s for $T_r$ = 10, 30, 60, 120, 300~s. The event-triggered scheme has the same delay as 1~s reporting (median 12.3~s, p90 13.2~s) at 120.4, 60.4 and 12.4 messages per radar-hour for $T_h$ = 30, 60, 300~s. That is a 290-fold reduction in traffic at a heartbeat of 300~s, with 96.9\% of the 32 closures detected in both cases (one closure is missed by both schemes).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{fig_tradeoff.pdf}
+\caption{Closure detection delay (p90) versus message rate, WUS. Labels on the solid curve give the reporting period; labels on the dashed curve give the heartbeat (HB).}
+\label{fig:trade}
+\end{figure}
+
+\subsection{Robustness to loss and grid size}
+Table~\ref{tab:loss} shows the effect of independent message loss. With periodic 1~s reporting, loss costs little, because the next report arrives in a second. With the event-triggered scheme at a 300~s heartbeat and 30\% loss, a lost event message is only recovered at the next heartbeat, and the p90 delay rises to 611~s; at 70\% loss only 75\% of closures are detected. Resending each event three times ($r=3$) with a 30~s heartbeat restores a p90 delay of 15.2~s at 442 messages per radar-hour, still eight times below periodic reporting.
+
+\begin{table}[t]
+\centering
+\caption{Loss robustness, WUS (p90 delay) and NUK (stretcher trip change vs.\ no radar)}
+\label{tab:loss}
+\begin{tabular}{lrrrr}
+\toprule
+Scheme & Loss & Msg/h & Delay p90 (s) & NUK trip (s) \\
+\midrule
+Periodic 1 s            & 0   & 3600 & 13.2 & $-26.4\pm19.0$ \\
+Periodic 1 s            & 0.3 & 3600 & 14.6 & $-26.4\pm19.8$ \\
+Event, HB 300 s         & 0   & 12.4 & 13.2 & $-26.4\pm19.0$ \\
+Event, HB 300 s         & 0.3 & 12.4 & 611  & $-25.7\pm19.1$ \\
+Event, HB 300 s         & 0.7 & 12.5 & 613  & $-23.2\pm17.9$ \\
+Event, HB 30 s, $r=3$   & 0.3 & 442  & 15.2 & $-26.5\pm18.8$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The grid cell size sets detection. In WUS, a 0.25~m, 0.5~m and 1~m grid all detect 96.9\% of closures, whereas a 2~m grid detects 40.6\%, with a false closure share of 1.9\%. In NUK, a 2~m grid retains 48\% of the routing benefit.
+
+\subsection{Routing benefit}
+In the lined 2.44~m corridors (NUK) the radar-informed router shortens the mean stretcher trip by 26.4~s (95\% CI $\pm19.0$~s) relative to no radar. In the as-built corridors with random closures (WUS) the change is $-0.26\pm0.50$~s, i.e.\ not distinguishable from zero, and the change in total run duration is within one second in both WUS and WUK. The benefit is therefore tied to layouts where blocked corridors are common.
+
+\section{Limitations}
+The study is simulation only; the radar model uses a detection probability and a persistence rule, not raw signal processing. The node budget is analytic and was not validated on a microcontroller. Losses are independent, whereas wireless links in a hospital fail in bursts. The routing benefit appears only in the constructed narrow-corridor layout; it should not be read as a measured effect in a real ED. The ED model is calibrated to published aggregates, not to a site.
+
+\section{Conclusion}
+Reporting only passability changes cuts the message rate of a corridor radar node by up to 290 times at an unchanged detection delay in simulation, and a 0.5~m occupancy grid fits in about 1.3~kB of RAM. The scheme depends on retransmission under loss, and the grid cell must stay near 1~m or finer. Next steps are an implementation on a microcontroller with a recorded radar data set, burst-loss channels, and a closed-form relation between $T_h$, $r$ and the delay.
+
+\begin{thebibliography}{10}
+\bibitem{rcem2025} Royal College of Emergency Medicine, ``A national shame: Research reveals devastating reality of so called corridor care,'' survey of 58 Type~1 EDs in England, 2025. [Online]. Available: https://rcem.ac.uk/?p=35200
+\bibitem{elfes1989} A.~Elfes, ``Using occupancy grids for mobile robot perception and navigation,'' \emph{Computer}, vol.~22, no.~6, pp.~46--57, 1989.
+\bibitem{astrom2002} K.~J. {\AA}str{\"o}m and B.~M. Bernhardsson, ``Comparison of Riemann and Lebesgue sampling for first order stochastic systems,'' in \emph{Proc. 41st IEEE CDC}, 2002, pp.~2011--2016.
+\bibitem{miskowicz2006} M.~Miskowicz, ``Send-on-delta concept: An event-based data reporting strategy,'' \emph{Sensors}, vol.~6, no.~1, pp.~49--63, 2006.
+\bibitem{heemels2012} W.~P.~M.~H. Heemels, K.~H. Johansson, and P.~Tabuada, ``An introduction to event-triggered and self-triggered control,'' in \emph{Proc. 51st IEEE CDC}, 2012, pp.~3270--3285.
+\bibitem{nhamcs} National Center for Health Statistics, ``National Hospital Ambulatory Medical Care Survey: Emergency Department Public-Use Data Files 2016--2019,'' CDC, 2021.
+\bibitem{weidmann1993} U.~Weidmann, \emph{Transporttechnik der Fu{\ss}g{\"a}nger}, Schriftenreihe des IVT, no.~90, ETH Z{\"u}rich, 1993.
+\bibitem{zhang2011} J.~Zhang, W.~Klingsch, A.~Schadschneider, and A.~Seyfried, ``Transitions in pedestrian fundamental diagrams of straight corridors and T-junctions,'' \emph{J. Stat. Mech.}, 2011, Art.~no.~P06004.
+\bibitem{nfpa101} National Fire Protection Association, \emph{NFPA 101: Life Safety Code}, 2021.
+\end{thebibliography}
+
+\end{document}

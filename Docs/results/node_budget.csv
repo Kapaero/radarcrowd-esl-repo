@@ -1,0 +1,5 @@
+cell_size_m,grid_cells_max,grid_cells_mean,state_bytes_max,ram_bytes_max_with_scratch,ops_per_second_max,ops_per_second_mean,wing_state_bytes
+0.25,666,595.9,3330,4778,77922,69725,47675
+0.5,171,145.6,855,1251,20007,17031,11645
+1.0,40,34.0,200,317,4680,3978,2720
+2.0,10,9.2,50,104,1170,1082,740
